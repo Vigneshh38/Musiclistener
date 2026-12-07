@@ -8,17 +8,17 @@ import org.webrtc.PeerConnection
  */
 object Config {
     // google-services.json -> "client" -> "api_key" -> "current_key"
-    const val FIREBASE_API_KEY = "PASTE_API_KEY"
+    const val FIREBASE_API_KEY = "AIzaSyDn1nucQRrrvcWxx-f1aQCrXReSYisxH5U"
 
     // google-services.json -> "client" -> "client_info" -> "mobilesdk_app_id"
-    const val FIREBASE_APP_ID = "PASTE_APP_ID"
+    const val FIREBASE_APP_ID = "1:893135526319:android:e4dcea73a74836bd7ab75a"
 
     // google-services.json -> "project_info" -> "project_id"
-    const val FIREBASE_PROJECT_ID = "PASTE_PROJECT_ID"
+    const val FIREBASE_PROJECT_ID = "mobileapp-65296"
 
     // Firebase console -> Realtime Database -> the URL at the top of the Data tab
     // Example: https://my-project-default-rtdb.asia-southeast1.firebasedatabase.app
-    const val FIREBASE_DB_URL = "PASTE_DATABASE_URL"
+    const val FIREBASE_DB_URL = "https://mobileapp-65296-default-rtdb.asia-southeast1.firebasedatabase.app"
 
     /**
      * Optional TURN server (a relay). Needed when friends are on different
