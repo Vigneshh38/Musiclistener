@@ -43,6 +43,7 @@ import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
+import org.webrtc.audio.AudioRecordDataCallback
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.nio.ByteBuffer
 import kotlin.math.min
@@ -129,7 +130,7 @@ object RoomManager {
             .setUseHardwareNoiseSuppressor(true)
             .setInputSampleRate(AudioMixer.SAMPLE_RATE)
             .setOutputSampleRate(AudioMixer.SAMPLE_RATE)
-            .setAudioRecordDataCallback(object : JavaAudioDeviceModule.AudioRecordDataCallback {
+            .setAudioRecordDataCallback(object : AudioRecordDataCallback {
                 override fun onAudioDataRecorded(
                     audioFormat: Int, channelCount: Int, sampleRate: Int, audioBuffer: ByteBuffer
                 ) {
