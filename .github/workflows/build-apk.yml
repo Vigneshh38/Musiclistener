@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,8 +25,18 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk MusicListener.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: MusicListener-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: MusicListener.apk
+
+      - name: Publish as a GitHub Release (direct download link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" MusicListener.apk \
+            --title "Music Listener v1.0.${{ github.run_number }}" \
+            --notes "Install MusicListener.apk on Android 10+." \
+            --latest
