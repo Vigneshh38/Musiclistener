@@ -26,5 +26,6 @@ class App : Application() {
         )
 
         RoomManager.init(this)
+        RoomManager.watchConnection()
     }
 }

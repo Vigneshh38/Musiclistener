@@ -18,6 +18,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,11 +28,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,13 +44,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -53,6 +59,7 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Send
@@ -61,27 +68,14 @@ import androidx.compose.material.icons.filled.StopScreenShare
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -94,16 +88,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -119,19 +118,22 @@ private const val TAB_CHAT = 2
 private const val DESKTOP_UA =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoomScreen(st: RoomManager.UiState) {
     val ctx = LocalContext.current
     val activity = ctx as Activity
+    val lara = LocalLara.current
     val clipboard = LocalClipboardManager.current
     var tab by rememberSaveable { mutableIntStateOf(TAB_WATCH) }
     var fullscreen by remember { mutableStateOf(false) }
     var shareMenu by remember { mutableStateOf(false) }
+    var themeMenu by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var pendingVideo by remember { mutableStateOf(true) }
     var desktopMode by remember { mutableStateOf(false) }
     val webView = rememberMusicWebView()
+    val imeVisible = WindowInsets.isImeVisible
 
     val shareLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -154,7 +156,19 @@ fun RoomScreen(st: RoomManager.UiState) {
         webView.loadUrl(url)
     }
 
-    // Back button: leave fullscreen, or go back in the music page, or keep the call running in background
+    fun copyCode() {
+        clipboard.setText(AnnotatedString(st.code ?: ""))
+        Toast.makeText(ctx, "Code copied", Toast.LENGTH_SHORT).show()
+    }
+
+    fun shareCode() {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "Join my LaRa room 🎧 Code: ${st.code}")
+        }
+        ctx.startActivity(Intent.createChooser(send, "Invite friends"))
+    }
+
     BackHandler {
         when {
             fullscreen -> fullscreen = false
@@ -187,73 +201,38 @@ fun RoomScreen(st: RoomManager.UiState) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text("Room ${st.code}", fontWeight = FontWeight.Bold)
-                            Text(
-                                "${st.members.size}/${Config.MAX_PEOPLE} people",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .bottomGlow(lara.glow)
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+        ) {
+            // ---------------- top bar
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PixelLogo(block = 4.dp)
+                Spacer(Modifier.weight(1f))
+                Pill("ROOM ${st.code}", dot = lara.accent, onClick = { copyCode() })
+                IconButton(onClick = { shareCode() }) { Icon(Icons.Filled.Share, "Invite") }
+                Box {
+                    IconButton(onClick = { themeMenu = true }) { Icon(Icons.Filled.Palette, "Theme") }
+                    DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("THEME", style = MaterialTheme.typography.labelSmall)
+                            ThemePicker(ctx)
                         }
-                    },
-                    actions = {
-                        IconButton(onClick = {
-                            clipboard.setText(AnnotatedString(st.code ?: ""))
-                            Toast.makeText(ctx, "Code copied", Toast.LENGTH_SHORT).show()
-                        }) { Icon(Icons.Filled.ContentCopy, "Copy code") }
-                        IconButton(onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "Join my Music Listener room: ${st.code}")
-                            }
-                            ctx.startActivity(Intent.createChooser(send, "Share room code"))
-                        }) { Icon(Icons.Filled.Share, "Share code") }
-                    }
-                )
-            },
-            bottomBar = {
-                Column {
-                    Controls(
-                        st = st,
-                        shareMenu = shareMenu,
-                        onShareMenu = { shareMenu = it },
-                        onShare = { video -> shareMenu = false; requestShare(video) },
-                        onLeave = { confirmLeave = true }
-                    )
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = tab == TAB_WATCH, onClick = { tab = TAB_WATCH },
-                            icon = { Icon(Icons.Filled.Tv, null) }, label = { Text("Watch") }
-                        )
-                        NavigationBarItem(
-                            selected = tab == TAB_MUSIC, onClick = { tab = TAB_MUSIC },
-                            icon = { Icon(Icons.Filled.MusicNote, null) }, label = { Text("Music") }
-                        )
-                        NavigationBarItem(
-                            selected = tab == TAB_CHAT, onClick = { tab = TAB_CHAT },
-                            icon = {
-                                BadgedBox(badge = {
-                                    if (st.unread > 0 && tab != TAB_CHAT) Badge { Text("${st.unread}") }
-                                }) { Icon(Icons.Filled.Chat, null) }
-                            },
-                            label = { Text("Chat") }
-                        )
                     }
                 }
             }
-        ) { inner ->
-            Box(
-                Modifier
-                    .padding(inner)
-                    .consumeWindowInsets(inner)
-                    .fillMaxSize()
-            ) {
-                // The music page is always kept alive (just hidden) so music keeps playing on other tabs.
+
+            // ---------------- tab content
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 MusicTab(
                     webView = webView,
                     visible = tab == TAB_MUSIC,
@@ -263,9 +242,25 @@ fun RoomScreen(st: RoomManager.UiState) {
                     onShareSound = { requestShare(false) }
                 )
                 when (tab) {
-                    TAB_WATCH -> WatchTab(st, showVideo = !fullscreen, onFullscreen = { fullscreen = true })
+                    TAB_WATCH -> WatchTab(
+                        st, showVideo = !fullscreen,
+                        onFullscreen = { fullscreen = true },
+                        onCopy = { copyCode() }, onInvite = { shareCode() }
+                    )
                     TAB_CHAT -> ChatTab(st)
                 }
+            }
+
+            // ---------------- player-style controls + pill nav (hidden while typing)
+            if (!imeVisible) {
+                ControlDeck(
+                    st = st,
+                    shareMenu = shareMenu,
+                    onShareMenu = { shareMenu = it },
+                    onShare = { video -> shareMenu = false; requestShare(video) },
+                    onLeave = { confirmLeave = true }
+                )
+                PillNav(tab = tab, unread = st.unread, onTab = { tab = it })
             }
         }
 
@@ -291,49 +286,74 @@ fun RoomScreen(st: RoomManager.UiState) {
             title = { Text("Leave room?") },
             text = { Text("You will stop talking and sharing with this room.") },
             confirmButton = {
-                TextButton(onClick = { confirmLeave = false; RoomManager.leave() }) { Text("Leave") }
+                TextButton(onClick = { confirmLeave = false; RoomManager.leave() }) { Text("LEAVE") }
             },
-            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Stay") } }
+            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("STAY") } }
         )
     }
 }
 
-// ------------------------------------------------------------------ bottom controls
+// ------------------------------------------------------------------ controls (looks like a player card)
 
 @Composable
-private fun Controls(
+private fun ControlDeck(
     st: RoomManager.UiState,
     shareMenu: Boolean,
     onShareMenu: (Boolean) -> Unit,
     onShare: (Boolean) -> Unit,
     onLeave: () -> Unit
 ) {
+    val lara = LocalLara.current
+    val cs = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(CardShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(lara.accent2.copy(alpha = 0.35f), cs.surfaceContainerHigh, lara.accent.copy(alpha = 0.25f))
+                )
+            )
+            .border(1.dp, cs.outline, CardShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        ControlButton(
+        RoundButton(
             icon = if (st.micMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-            label = if (st.micMuted) "Unmute" else "Mute",
-            container = if (st.micMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondaryContainer,
+            desc = if (st.micMuted) "Unmute" else "Mute",
+            bg = if (st.micMuted) cs.error else Color.White.copy(alpha = 0.10f),
+            tint = Color.White,
             onClick = { RoomManager.toggleMic() }
         )
-        ControlButton(
+        RoundButton(
             icon = if (st.speakerOn) Icons.Filled.VolumeUp else Icons.Filled.Headphones,
-            label = if (st.speakerOn) "Speaker" else "Earphone",
-            container = MaterialTheme.colorScheme.secondaryContainer,
+            desc = if (st.speakerOn) "Speaker" else "Earphone",
+            bg = Color.White.copy(alpha = 0.10f),
+            tint = Color.White,
             onClick = { RoomManager.toggleSpeaker() }
         )
+        // Big center pill (like the play button)
         Box {
-            ControlButton(
-                icon = if (st.sharing) Icons.Filled.StopScreenShare else Icons.Filled.ScreenShare,
-                label = if (st.sharing) "Stop share" else "Share",
-                container = if (st.sharing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                onClick = { if (st.sharing) RoomManager.stopShare() else onShareMenu(true) }
-            )
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (st.sharing) lara.accent else Color.White)
+                    .clickable { if (st.sharing) RoomManager.stopShare() else onShareMenu(true) }
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    if (st.sharing) Icons.Filled.StopScreenShare else Icons.Filled.ScreenShare,
+                    null, tint = Color.Black
+                )
+                Text(
+                    if (st.sharing) "STOP" else "SHARE",
+                    style = MaterialTheme.typography.labelLarge, color = Color.Black
+                )
+            }
             DropdownMenu(expanded = shareMenu, onDismissRequest = { onShareMenu(false) }) {
                 DropdownMenuItem(
                     text = { Text("Screen + sound") },
@@ -347,131 +367,248 @@ private fun Controls(
                 )
             }
         }
-        ControlButton(
+        RoundButton(
             icon = Icons.Filled.CallEnd,
-            label = "Leave",
-            container = Color(0xFFE5484D),
+            desc = "Leave",
+            bg = Color(0xFFE5484D),
+            tint = Color.White,
             onClick = onLeave
         )
     }
 }
 
 @Composable
-private fun ControlButton(icon: ImageVector, label: String, container: Color, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledIconButton(
-            onClick = onClick,
-            modifier = Modifier.size(52.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container)
-        ) { Icon(icon, label) }
-        Text(label, style = MaterialTheme.typography.labelSmall)
+private fun RoundButton(icon: ImageVector, desc: String, bg: Color, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, desc, tint = tint) }
+}
+
+/** Floating pill bottom bar: selected tab is a neon pill with its label. */
+@Composable
+private fun PillNav(tab: Int, unread: Int, onTab: (Int) -> Unit) {
+    val lara = LocalLara.current
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(cs.surfaceContainer)
+            .border(1.dp, cs.outline, RoundedCornerShape(50))
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf(
+            Triple(TAB_WATCH, Icons.Filled.Tv, "Watch"),
+            Triple(TAB_MUSIC, Icons.Filled.MusicNote, "Music"),
+            Triple(TAB_CHAT, Icons.Filled.Chat, "Chat"),
+        ).forEach { (id, icon, label) ->
+            val sel = id == tab
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (sel) lara.accent else Color.Transparent)
+                    .clickable { onTab(id) }
+                    .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box {
+                    Icon(icon, label, tint = if (sel) Color.Black else cs.onSurfaceVariant)
+                    if (id == TAB_CHAT && unread > 0 && !sel) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape).background(lara.accent)
+                        )
+                    }
+                }
+                if (sel) Text(label, style = MaterialTheme.typography.labelLarge, color = Color.Black)
+            }
+        }
     }
 }
 
 // ------------------------------------------------------------------ Watch tab
 
 @Composable
-private fun WatchTab(st: RoomManager.UiState, showVideo: Boolean, onFullscreen: () -> Unit) {
+private fun WatchTab(
+    st: RoomManager.UiState,
+    showVideo: Boolean,
+    onFullscreen: () -> Unit,
+    onCopy: () -> Unit,
+    onInvite: () -> Unit
+) {
+    val lara = LocalLara.current
+    val cs = MaterialTheme.colorScheme
+    val sharer = st.sharer
+    val video = st.remoteVideo
+    val showingVideo = sharer != null && sharer.id != st.myId && sharer.video && video != null
+
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp)
+            .then(if (showingVideo) Modifier else Modifier.verticalScroll(rememberScrollState())),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        val sharer = st.sharer
-        val video = st.remoteVideo
-        when {
-            sharer == null -> InfoCard(
-                Icons.Filled.Tv, "Nobody is sharing yet",
-                "Tap Share → \"Screen + sound\", then open YouTube, a browser or any app. " +
-                    "Everyone here will see and hear it."
-            )
-            sharer.id == st.myId -> InfoCard(
-                Icons.Filled.ScreenShare,
-                if (st.sharingVideo) "You are sharing your screen" else "You are sharing your sound",
-                "Go to any app. Your friends " +
-                    (if (st.sharingVideo) "see and hear" else "hear") +
-                    " it. Tip: the Music tab plays YT Music or Spotify right inside this app."
-            )
-            sharer.video && video != null -> {
-                Text("${sharer.name} is sharing", style = MaterialTheme.typography.titleSmall)
+        if (showingVideo && sharer != null && video != null) {
+            Pill("${sharer.name.uppercase()} IS SHARING", dot = lara.accent)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(CardShape)
+                    .background(Color.Black)
+                    .border(1.dp, cs.outline, CardShape)
+            ) {
+                if (showVideo) VideoView(video, Modifier.fillMaxSize())
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black)
-                ) {
-                    if (showVideo) VideoView(video, Modifier.fillMaxSize())
-                    FilledIconButton(
-                        onClick = onFullscreen,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
-                    ) { Icon(Icons.Filled.Fullscreen, "Full screen") }
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(lara.accent)
+                        .clickable(onClick = onFullscreen),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Fullscreen, "Full screen", tint = Color.Black) }
+            }
+        } else {
+            // Big room-code card
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(lara.accent2.copy(alpha = 0.8f), lara.accent.copy(alpha = 0.5f), Color(0xFF101014))
+                        )
+                    )
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("ROOM CODE", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                Text(st.code ?: "", style = CodeStyle, color = Color.White)
+                Waveform(Modifier.fillMaxWidth().height(34.dp), Color.White)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SmallAction("COPY", Icons.Filled.ContentCopy, onCopy)
+                    SmallAction("INVITE", Icons.Filled.Share, onInvite)
                 }
             }
-            sharer.video -> InfoCard(
-                Icons.Filled.Tv, "Connecting to ${sharer.name}'s screen…",
-                "If this takes long, your networks may need a TURN server (see README)."
-            )
-            else -> InfoCard(
-                Icons.Filled.MusicNote, "${sharer.name} is sharing sound",
-                "You are hearing their music or video sound."
-            )
+
+            // Status card
+            val (icon, title, body) = when {
+                sharer == null -> Triple(
+                    Icons.Filled.Tv, "Nothing playing yet",
+                    "Tap SHARE → Screen + sound, then open YouTube or any app. Everyone here sees and hears it."
+                )
+                sharer.id == st.myId -> Triple(
+                    Icons.Filled.ScreenShare,
+                    if (st.sharingVideo) "You're live — screen + sound" else "You're live — sound",
+                    "Go to any app. Friends " + (if (st.sharingVideo) "see and hear" else "hear") +
+                        " it. The Music tab plays YT Music or Spotify right here."
+                )
+                sharer.video -> Triple(
+                    Icons.Filled.Tv, "Connecting to ${sharer.name}'s screen…",
+                    "If this takes long, your networks may need a TURN server (see README)."
+                )
+                else -> Triple(Icons.Filled.MusicNote, "${sharer.name} is playing sound", "You're hearing their music or video.")
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(cs.surfaceContainer)
+                    .border(1.dp, cs.outline, CardShape)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(lara.accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (title.endsWith("…")) CircularProgressIndicator(Modifier.size(22.dp), color = lara.accent, strokeWidth = 2.dp)
+                    else Icon(icon, null, tint = lara.accent)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(body, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+            }
         }
 
-        Text("People", style = MaterialTheme.typography.titleSmall)
+        // People
+        Text(
+            "IN THE ROOM · ${st.members.size}/${Config.MAX_PEOPLE}",
+            style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant
+        )
         Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            st.members.forEach { m ->
-                AssistChip(
-                    onClick = {},
-                    label = { Text(if (m.id == st.myId) "${m.name} (you)" else m.name) },
-                    leadingIcon = {
-                        Box(
-                            Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(statusColor(m.status))
-                        )
-                    }
-                )
-            }
+            st.members.forEach { m -> Avatar(m, isMe = m.id == st.myId) }
         }
         if (st.members.any { it.status == "failed" }) {
             Text(
                 "Can't reach someone. On different mobile networks you need a TURN server (see README).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
+                style = MaterialTheme.typography.bodySmall, color = cs.error
             )
         }
     }
 }
 
-private fun statusColor(status: String) = when (status) {
-    "you", "connected" -> Color(0xFF3DD68C)
-    "failed" -> Color(0xFFE5484D)
-    else -> Color(0xFFFFC53D)
+@Composable
+private fun SmallAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.35f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White)
+    }
 }
 
 @Composable
-private fun InfoCard(icon: ImageVector, title: String, body: String) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(20.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+private fun Avatar(m: RoomManager.Member, isMe: Boolean) {
+    val lara = LocalLara.current
+    val ring = when (m.status) {
+        "you", "connected" -> lara.accent
+        "failed" -> Color(0xFFE5484D)
+        else -> Color(0xFFFFC53D)
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier
+                .size(58.dp)
+                .border(2.dp, ring, CircleShape)
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(lara.accent2, lara.accent))),
+            contentAlignment = Alignment.Center
         ) {
-            if (title.endsWith("…")) CircularProgressIndicator(Modifier.size(28.dp))
-            else Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Text(
-                body, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                m.name.take(1).uppercase(),
+                style = MaterialTheme.typography.titleLarge, color = Color.Black
             )
         }
+        Text(
+            if (isMe) "You" else m.name,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 72.dp)
+        )
     }
 }
 
@@ -504,6 +641,7 @@ private fun rememberMusicWebView(): WebView {
     val ctx = LocalContext.current
     val webView = remember {
         WebView(ctx).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
@@ -516,13 +654,11 @@ private fun rememberMusicWebView(): WebView {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val scheme = request.url.scheme ?: return true
-                    // Stay inside the app; ignore "open in YouTube Music app" links
                     return !(scheme == "http" || scheme == "https")
                 }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
-                    // Spotify needs "protected media" (DRM) to play songs
                     val allowed = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
                     if (allowed.isNotEmpty()) request.grant(allowed.toTypedArray()) else request.deny()
                 }
@@ -548,50 +684,65 @@ private fun MusicTab(
     onOpen: (String, Boolean) -> Unit,
     onShareSound: () -> Unit
 ) {
+    val lara = LocalLara.current
+    val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         if (visible) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }) {
-                    Icon(Icons.Filled.ArrowBack, "Back")
+                RoundButton(Icons.Filled.ArrowBack, "Back", cs.surfaceContainerHigh, cs.onSurface) {
+                    if (webView.canGoBack()) webView.goBack()
                 }
-                IconButton(onClick = { webView.reload() }) { Icon(Icons.Filled.Refresh, "Reload") }
-                AssistChip(onClick = { onOpen("https://music.youtube.com", false) }, label = { Text("YT Music") })
-                AssistChip(onClick = { onOpen("https://open.spotify.com", true) }, label = { Text("Spotify") })
-                AssistChip(onClick = { onOpen("https://m.youtube.com", false) }, label = { Text("YouTube") })
-                FilterChip(
-                    selected = desktopMode,
-                    onClick = { onOpen(webView.url ?: "https://music.youtube.com", !desktopMode) },
-                    label = { Text("Desktop site") },
-                    leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) }
-                )
+                RoundButton(Icons.Filled.Refresh, "Reload", cs.surfaceContainerHigh, cs.onSurface) { webView.reload() }
+                Pill("YT MUSIC", dot = Color(0xFFFF3D3D)) { onOpen("https://music.youtube.com", false) }
+                Pill("SPOTIFY", dot = Color(0xFF1ED760)) { onOpen("https://open.spotify.com", true) }
+                Pill("YOUTUBE", dot = Color(0xFFFF3D3D)) { onOpen("https://m.youtube.com", false) }
+                Pill(if (desktopMode) "DESKTOP ✓" else "DESKTOP", dot = if (desktopMode) lara.accent else null) {
+                    onOpen(webView.url ?: "https://music.youtube.com", !desktopMode)
+                }
             }
             if (!sharing) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(lara.accent.copy(alpha = 0.12f))
+                        .border(1.dp, lara.accent.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Friends can't hear this yet.",
-                        style = MaterialTheme.typography.bodySmall,
+                        "Friends can't hear this yet",
+                        style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onShareSound) { Text("Share sound") }
+                    Text(
+                        "SHARE SOUND",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.Black,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(lara.accent)
+                            .clickable(onClick = onShareSound)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
                 }
             }
         }
         AndroidView(
             factory = { webView },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(22.dp)),
             update = { it.visibility = if (visible) View.VISIBLE else View.INVISIBLE }
         )
     }
@@ -601,6 +752,8 @@ private fun MusicTab(
 
 @Composable
 private fun ChatTab(st: RoomManager.UiState) {
+    val lara = LocalLara.current
+    val cs = MaterialTheme.colorScheme
     var text by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
     LaunchedEffect(st.chat.size) {
@@ -610,25 +763,22 @@ private fun ChatTab(st: RoomManager.UiState) {
         RoomManager.sendChat(text)
         text = ""
     }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .imePadding()
-    ) {
+    Column(Modifier.fillMaxSize().background(cs.background)) {
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state = listState,
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (st.chat.isEmpty()) item {
-                Text(
-                    "No messages yet. Say hi!",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
-                    textAlign = TextAlign.Center
-                )
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Waveform(Modifier.size(160.dp, 40.dp), lara.accent, bars = 20)
+                    Text("NO MESSAGES YET — SAY HI", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                }
             }
             items(st.chat, key = { it.id }) { m ->
                 val mine = m.fromId == st.myId
@@ -636,42 +786,47 @@ private fun ChatTab(st: RoomManager.UiState) {
                     Column(
                         Modifier
                             .widthIn(max = 280.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (mine) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceContainer
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (mine) lara.accent else cs.surfaceContainerHigh)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        if (!mine) Text(
-                            m.name, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            m.text,
-                            color = if (mine) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurface
-                        )
+                        if (!mine) Text(m.name.uppercase(), style = MaterialTheme.typography.labelSmall, color = lara.accent)
+                        Text(m.text, color = if (mine) Color.Black else cs.onSurface)
                     }
                 }
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(8.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+                .clip(RoundedCornerShape(50))
+                .background(cs.surfaceContainer)
+                .border(1.dp, cs.outline, RoundedCornerShape(50))
+                .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.take(500) },
-                placeholder = { Text("Message") },
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send() }),
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = { send() }, enabled = text.isNotBlank()) {
-                Icon(Icons.Filled.Send, "Send")
+            Box(Modifier.weight(1f)) {
+                if (text.isEmpty()) Text("Message…", color = cs.onSurfaceVariant)
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it.take(500) },
+                    textStyle = TextStyle(color = cs.onSurface, fontSize = 16.sp),
+                    cursorBrush = SolidColor(lara.accent),
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (text.isNotBlank()) lara.accent else cs.surfaceVariant)
+                    .clickable(enabled = text.isNotBlank()) { send() },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Filled.Send, "Send", tint = if (text.isNotBlank()) Color.Black else cs.onSurfaceVariant) }
         }
     }
 }

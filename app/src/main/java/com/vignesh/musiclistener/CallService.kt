@@ -111,7 +111,7 @@ class CallService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_room)
             .setContentTitle(if (sharing) "Sharing in room $code" else "In room $code")
-            .setContentText("Tap to open Music Listener")
+            .setContentText("Tap to open LaRa")
             .setOngoing(true)
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_CALL)

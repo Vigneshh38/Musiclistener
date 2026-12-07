@@ -1,4 +1,4 @@
-# Music Listener
+# LaRa (repo: Musiclistener)
 
 An Android app where up to 4 friends join one room with a 6-letter code and:
 

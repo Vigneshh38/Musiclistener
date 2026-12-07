@@ -14,9 +14,9 @@
         android:name=".App"
         android:allowAudioPlaybackCapture="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Music Listener"
+        android:label="LaRa"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MusicListener">
+        android:theme="@style/Theme.LaRa">
 
         <activity
             android:name=".MainActivity"

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg">#FF0F0C17</color>
-    <color name="icon_bg">#FF6C4BFF</color>
+    <color name="icon_bg">#FF0A0A0C</color>
 
-    <style name="Theme.MusicListener" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.LaRa" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

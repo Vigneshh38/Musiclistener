@@ -23,7 +23,13 @@ import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
+import com.google.android.gms.tasks.Task
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
@@ -160,13 +166,62 @@ object RoomManager {
 
     private fun newCode() = (1..6).map { CODE_CHARS.random() }.joinToString("")
 
+    /** true when the phone is connected to the Firebase server. */
+    private val _online = MutableStateFlow(false)
+    val online: StateFlow<Boolean> = _online.asStateFlow()
+
+    fun watchConnection() {
+        if (!Config.isFirebaseConfigured) return
+        FirebaseDatabase.getInstance().getReference(".info/connected")
+            .addValueEventListener(object : ValueEventListener {
+                override fun onDataChange(s: DataSnapshot) { _online.value = s.value == true }
+                override fun onCancelled(error: DatabaseError) {}
+            })
+    }
+
+    private fun friendly(msg: String?): String = when {
+        msg == null -> "Something went wrong. Try again."
+        msg.contains("ermission", ignoreCase = true) ->
+            "Server said no (permission denied). In Firebase → Realtime Database → Rules, paste the LaRa rules and tap Publish."
+        else -> msg
+    }
+
+    private fun timeoutMsg() =
+        "Can't reach the LaRa server. Check your internet, and that the database URL in Config.kt is right."
+
+    /** Waits for a Firebase write, but gives up after 10 s with a clear message. */
+    private suspend fun <T> Task<T>.awaitSafe(): T = try {
+        withTimeout(10_000) { await() }
+    } catch (e: TimeoutCancellationException) {
+        throw IllegalStateException(timeoutMsg())
+    } catch (e: Exception) {
+        throw IllegalStateException(friendly(e.message))
+    }
+
+    /** Reads a value once, with a 10 s limit. */
+    private suspend fun readOnce(ref: DatabaseReference): DataSnapshot = try {
+        withTimeout(10_000) {
+            suspendCancellableCoroutine { cont ->
+                ref.addListenerForSingleValueEvent(object : ValueEventListener {
+                    override fun onDataChange(s: DataSnapshot) { if (cont.isActive) cont.resume(s) }
+                    override fun onCancelled(error: DatabaseError) {
+                        if (cont.isActive) cont.resumeWithException(IllegalStateException(friendly(error.message)))
+                    }
+                })
+            }
+        }
+    } catch (e: TimeoutCancellationException) {
+        throw IllegalStateException(timeoutMsg())
+    }
+
     suspend fun createRoom(name: String): String {
+        FirebaseDatabase.getInstance().goOnline()
         val rooms = FirebaseDatabase.getInstance().getReference("rooms")
         repeat(5) {
             val code = newCode()
             val ref = rooms.child(code)
-            if (!ref.child("createdAt").get().await().exists()) {
-                ref.child("createdAt").setValue(ServerValue.TIMESTAMP).await()
+            if (!readOnce(ref.child("createdAt")).exists()) {
+                ref.child("createdAt").setValue(ServerValue.TIMESTAMP).awaitSafe()
                 enter(code, name)
                 return code
             }
@@ -175,11 +230,12 @@ object RoomManager {
     }
 
     suspend fun joinRoom(rawCode: String, name: String) {
+        FirebaseDatabase.getInstance().goOnline()
         val code = rawCode.trim().uppercase()
         if (code.length != 6) error("Room code has 6 letters")
         val ref = FirebaseDatabase.getInstance().getReference("rooms").child(code)
-        if (!ref.child("createdAt").get().await().exists()) error("No room with code $code")
-        val count = ref.child("members").get().await().childrenCount
+        if (!readOnce(ref.child("createdAt")).exists()) error("No room with code $code")
+        val count = readOnce(ref.child("members")).childrenCount
         if (count >= Config.MAX_PEOPLE) error("Room is full (max ${Config.MAX_PEOPLE} people)")
         enter(code, name)
     }
@@ -188,19 +244,18 @@ object RoomManager {
         if (_state.value.code != null) leave()
         val ref = FirebaseDatabase.getInstance().getReference("rooms").child(code)
         val myId = ref.child("members").push().key ?: error("Could not get an id")
+        val me = ref.child("members").child(myId)
+        me.onDisconnect().removeValue()
+        ref.child("signals").child(myId).onDisconnect().removeValue()
+        me.setValue(mapOf("name" to name, "joinedAt" to ServerValue.TIMESTAMP)).awaitSafe()
+
         roomRef = ref
         memberNames.clear(); peerStatus.clear(); earlyIce.clear(); sharerRaw = null
         mixer.micMuted = false
         val speaker = !headsetConnected()
         _state.value = UiState(code = code, myId = myId, myName = name, speakerOn = speaker)
-
         startAudio()
         setAudioRouting(true, speaker)
-
-        val me = ref.child("members").child(myId)
-        me.onDisconnect().removeValue()
-        ref.child("signals").child(myId).onDisconnect().removeValue()
-        me.setValue(mapOf("name" to name, "joinedAt" to ServerValue.TIMESTAMP)).await()
         listen(ref, myId, name)
     }
 
