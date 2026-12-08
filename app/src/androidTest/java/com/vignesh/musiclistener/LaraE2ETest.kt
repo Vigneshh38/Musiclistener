@@ -30,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.services.storage.TestStorage
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import org.json.JSONArray
 import org.json.JSONObject
@@ -71,6 +72,9 @@ class LaraE2ETest {
     @Before
     fun setUp() {
         Config.SPACE_ID = space
+        // the CI emulator's own apps sometimes freeze; don't let their popups cover LaRa
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("settings put global hide_error_dialogs 1").close()
         ctx.getSharedPreferences("music_listener", Context.MODE_PRIVATE).edit()
             .putBoolean("asked_battery", true).remove("name").apply()
         step("test space = $space")
@@ -167,7 +171,7 @@ class LaraE2ETest {
         waitText("2 memories · shared with everyone")
         compose.waitForIdle(); Thread.sleep(1500)
         shot("08_photos")
-        device.pressBack()
+        back()
         waitGone("Our photos")
         step("photo added by the other person shows up")
 
@@ -315,7 +319,21 @@ class LaraE2ETest {
 
     // ================================================================== helpers
 
+    /** Closes "<some system app> isn't responding" popups from the emulator itself. */
+    private fun dismissSystemDialogs() {
+        try {
+            device.findObject(By.pkg("android").text("Wait"))?.click()
+            device.findObject(By.pkg("android").text("Close app"))?.let { device.findObject(By.pkg("android").text("Wait"))?.click() }
+        } catch (_: Exception) {}
+    }
+
+    private fun back() {
+        dismissSystemDialogs()
+        device.pressBack()
+    }
+
     private fun tap(tag: String) {
+        dismissSystemDialogs()
         waitTag(tag)
         compose.onNodeWithTag(tag).performClick()
     }
@@ -421,6 +439,7 @@ class LaraE2ETest {
 
     private fun shot(name: String) {
         try {
+            dismissSystemDialogs()
             compose.waitForIdle()
             Thread.sleep(500)
             val bmp = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
