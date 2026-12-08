@@ -127,7 +127,7 @@ fun IntroScreen(onDone: () -> Unit) {
         }
 
         Text(
-            "together, wherever you are ✦",
+            "together, anywhere ✦",
             style = MaterialTheme.typography.titleMedium,
             color = Color.White.copy(alpha = tagAlpha.value),
             modifier = Modifier

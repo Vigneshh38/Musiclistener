@@ -10,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -256,10 +256,9 @@ fun JellyButton(
             .size(size)
             .clip(CircleShape)
             .background(Brush.verticalGradient(colors))
-            .drawWithContent {
-                drawContent()
+            .drawBehind {
                 drawOval(
-                    Color.White.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.22f),
                     Offset(this.size.width * 0.2f, this.size.height * 0.06f),
                     Size(this.size.width * 0.6f, this.size.height * 0.28f)
                 )
