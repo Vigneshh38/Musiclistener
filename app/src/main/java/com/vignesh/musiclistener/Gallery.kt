@@ -76,89 +76,175 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.util.Base64
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
+import com.google.firebase.database.ServerValue
+import com.google.firebase.database.ValueEventListener
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
+import kotlin.coroutines.resume
 import kotlin.math.max
 
 /**
- * "Our photos". Pictures are copied from the phone's gallery into LaRa's own
- * private folder, so they stay on this phone only (never uploaded anywhere).
- * The intro picture is always the first photo.
+ * "Our photos" — shared by everyone in LaRa.
+ *
+ * Each photo is shrunk and saved in Firebase in three small parts:
+ *   rooms/<space>/photos/<id>       = { by, byName, ts }        (the list everyone watches)
+ *   rooms/<space>/photo_thumbs/<id> = small picture (about 480 px) for the grid
+ *   rooms/<space>/photo_full/<id>   = bigger picture (about 1600 px) for full screen
+ * Pictures are also kept on each phone after the first download, so they open instantly.
+ * The intro picture is always shown last as a built-in memory.
  */
 object GalleryStore {
 
-    /** One photo: either a file the user added, or the built-in intro picture. */
-    data class Photo(val key: String, val file: File?)
+    data class Photo(val key: String, val byName: String = "", val ts: Long = 0, val builtIn: Boolean = false)
 
-    private val _photos = MutableStateFlow<List<Photo>>(emptyList())
+    private val _photos = MutableStateFlow(listOf(Photo("intro", builtIn = true)))
     val photos: StateFlow<List<Photo>> = _photos.asStateFlow()
 
     private val cache = LruCache<String, ImageBitmap>(40)
+    private var started = false
 
-    private fun dir(ctx: Context) = File(ctx.filesDir, "gallery").apply { mkdirs() }
+    private fun space() = RoomManager.spaceRef()
+    private fun dir(ctx: Context) = File(ctx.filesDir, "shared_photos").apply { mkdirs() }
+    private fun file(ctx: Context, id: String, full: Boolean) = File(dir(ctx), if (full) "${id}_f.jpg" else "${id}_t.jpg")
 
-    fun load(ctx: Context) {
-        val files = dir(ctx).listFiles()?.filter { it.isFile }?.sortedByDescending { it.name } ?: emptyList()
-        _photos.value = files.map { Photo(it.name, it) } + Photo("intro", null)
+    /** Start watching the shared photo list (safe to call many times). */
+    fun start(ctx: Context) {
+        if (started || !Config.isFirebaseConfigured) return
+        started = true
+        val app = ctx.applicationContext
+        space().child("photos").addValueEventListener(object : ValueEventListener {
+            override fun onDataChange(s: DataSnapshot) {
+                val list = s.children.mapNotNull { c ->
+                    val id = c.key ?: return@mapNotNull null
+                    Photo(
+                        key = id,
+                        byName = c.child("byName").value as? String ?: "",
+                        ts = (c.child("ts").value as? Number)?.toLong() ?: 0L
+                    )
+                }.sortedByDescending { it.ts }
+                _photos.value = list + Photo("intro", builtIn = true)
+            }
+            override fun onCancelled(error: DatabaseError) {}
+        })
+        // Photos added in the earlier "only on this phone" version: share them once.
+        val old = File(app.filesDir, "gallery").listFiles()?.filter { it.isFile } ?: emptyList()
+        if (old.isNotEmpty()) {
+            kotlinx.coroutines.MainScope().launch {
+                val name = app.getSharedPreferences("music_listener", Context.MODE_PRIVATE).getString("name", "") ?: ""
+                old.forEach { f ->
+                    BitmapFactory.decodeFile(f.path)?.let { upload(app, it, name) }
+                    f.delete()
+                }
+            }
+        }
     }
 
-    /** Copies picked photos in (shrunk to max 2048 px, rotated the right way up). */
-    suspend fun add(ctx: Context, uris: List<Uri>) = withContext(Dispatchers.IO) {
-        uris.forEachIndexed { i, uri ->
-            try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                var sample = 1
-                while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2048) sample *= 2
-                val bmp = ctx.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-                } ?: return@forEachIndexed
-                val rotation = try {
-                    ctx.contentResolver.openInputStream(uri)?.use {
-                        when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                            else -> 0f
-                        }
-                    } ?: 0f
-                } catch (_: Exception) { 0f }
-                val upright = if (rotation != 0f) {
-                    Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(rotation) }, true)
-                } else bmp
-                val out = File(dir(ctx), "IMG_${System.currentTimeMillis()}_$i.jpg")
-                FileOutputStream(out).use { upright.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            } catch (_: Exception) {}
+    /** Adds photos from the phone for everyone (shrunk + rotated the right way up). */
+    suspend fun add(ctx: Context, uris: List<Uri>, myName: String) {
+        uris.forEach { uri ->
+            val bmp = withContext(Dispatchers.IO) { decodeUpright(ctx, uri, 1600) } ?: return@forEach
+            upload(ctx, bmp, myName)
         }
-        withContext(Dispatchers.Main) { load(ctx) }
+    }
+
+    private suspend fun upload(ctx: Context, bmp: Bitmap, myName: String) {
+        val id = space().child("photos").push().key ?: return
+        val (full, thumb) = withContext(Dispatchers.IO) {
+            val f = scaled(bmp, 1600).jpeg(80)
+            val t = scaled(bmp, 480).jpeg(72)
+            file(ctx, id, true).writeBytes(f)
+            file(ctx, id, false).writeBytes(t)
+            Base64.encodeToString(f, Base64.NO_WRAP) to Base64.encodeToString(t, Base64.NO_WRAP)
+        }
+        // Picture data first, then the list entry, so friends never see an empty card.
+        space().child("photo_full").child(id).setValue(full)
+        space().child("photo_thumbs").child(id).setValue(thumb)
+        space().child("photos").child(id).setValue(
+            mapOf("by" to RoomManager.state.value.myId, "byName" to myName, "ts" to ServerValue.TIMESTAMP)
+        )
     }
 
     fun delete(ctx: Context, p: Photo) {
-        p.file?.delete()
+        if (p.builtIn) return
+        space().child("photos").child(p.key).removeValue()
+        space().child("photo_thumbs").child(p.key).removeValue()
+        space().child("photo_full").child(p.key).removeValue()
+        file(ctx, p.key, true).delete()
+        file(ctx, p.key, false).delete()
         cache.evictAll()
-        load(ctx)
     }
 
-    /** Loads a photo at roughly `maxPx` size (small for the grid, big for the viewer). */
-    suspend fun bitmap(ctx: Context, p: Photo, maxPx: Int): ImageBitmap? {
-        val key = "${p.key}@$maxPx"
+    /** Loads a photo: small for the grid, full for the viewer. Downloads once, then uses the phone copy. */
+    suspend fun bitmap(ctx: Context, p: Photo, full: Boolean): ImageBitmap? {
+        val key = "${p.key}@$full"
         cache.get(key)?.let { return it }
         val bmp = withContext(Dispatchers.IO) {
             try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                if (p.file != null) BitmapFactory.decodeFile(p.file.path, bounds)
-                else BitmapFactory.decodeResource(ctx.resources, R.drawable.intro_bg, bounds)
-                var sample = 1
-                while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
-                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                val b = if (p.file != null) BitmapFactory.decodeFile(p.file.path, opts)
-                else BitmapFactory.decodeResource(ctx.resources, R.drawable.intro_bg, opts)
-                b?.asImageBitmap()
+                if (p.builtIn) {
+                    val opts = BitmapFactory.Options().apply { inSampleSize = if (full) 1 else 2 }
+                    BitmapFactory.decodeResource(ctx.resources, R.drawable.intro_bg, opts)
+                } else {
+                    val f = file(ctx, p.key, full)
+                    if (!f.exists()) {
+                        val data = readString(space().child(if (full) "photo_full" else "photo_thumbs").child(p.key))
+                            ?: return@withContext null
+                        f.writeBytes(Base64.decode(data, Base64.DEFAULT))
+                    }
+                    BitmapFactory.decodeFile(f.path)
+                }
             } catch (_: Exception) { null }
-        }
+        }?.asImageBitmap()
         if (bmp != null) cache.put(key, bmp)
         return bmp
     }
+
+    private suspend fun readString(ref: DatabaseReference): String? = withTimeoutOrNull(20_000) {
+        suspendCancellableCoroutine { cont ->
+            ref.addListenerForSingleValueEvent(object : ValueEventListener {
+                override fun onDataChange(s: DataSnapshot) { if (cont.isActive) cont.resume(s.value as? String) }
+                override fun onCancelled(error: DatabaseError) { if (cont.isActive) cont.resume(null) }
+            })
+        }
+    }
+
+    private fun decodeUpright(ctx: Context, uri: Uri, maxPx: Int): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
+        val bmp = ctx.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+        val rotation = try {
+            ctx.contentResolver.openInputStream(uri)?.use {
+                when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        } catch (_: Exception) { 0f }
+        if (bmp != null && rotation != 0f) {
+            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(rotation) }, true)
+        } else bmp
+    } catch (_: Exception) { null }
+
+    private fun scaled(b: Bitmap, maxPx: Int): Bitmap {
+        val big = max(b.width, b.height)
+        if (big <= maxPx) return b
+        val f = maxPx.toFloat() / big
+        return Bitmap.createScaledBitmap(b, (b.width * f).toInt().coerceAtLeast(1), (b.height * f).toInt().coerceAtLeast(1), true)
+    }
+
+    private fun Bitmap.jpeg(q: Int): ByteArray =
+        ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
 }
 
 /** Little "📷 PHOTOS" pill used on the home screen. */
@@ -192,12 +278,13 @@ fun GalleryScreen(onBack: () -> Unit, showBack: Boolean) {
     var viewing by remember { mutableStateOf<Int?>(null) }
     var toDelete by remember { mutableStateOf<GalleryStore.Photo?>(null) }
 
-    LaunchedEffect(Unit) { GalleryStore.load(ctx) }
+    LaunchedEffect(Unit) { GalleryStore.start(ctx) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             adding = true
-            GalleryStore.add(ctx, uris)
+            val name = ctx.getSharedPreferences("music_listener", Context.MODE_PRIVATE).getString("name", "") ?: ""
+            GalleryStore.add(ctx, uris, RoomManager.state.value.myName.ifEmpty { name })
             adding = false
         }
     }
@@ -232,7 +319,7 @@ fun GalleryScreen(onBack: () -> Unit, showBack: Boolean) {
                     Column(Modifier.weight(1f)) {
                         Text("Our photos", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${photos.size} ${if (photos.size == 1) "memory" else "memories"} · only on this phone",
+                            "${photos.size} ${if (photos.size == 1) "memory" else "memories"} · shared with everyone",
                             style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant
                         )
                     }
@@ -245,7 +332,7 @@ fun GalleryScreen(onBack: () -> Unit, showBack: Boolean) {
             if (photos.size <= 1) {
                 item(span = { GridItemSpan(2) }) {
                     Text(
-                        "Tap + to add your photos from the phone gallery ✦",
+                        "Tap + to add photos — they show up on everyone's phone ✦",
                         style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                     )
@@ -255,7 +342,7 @@ fun GalleryScreen(onBack: () -> Unit, showBack: Boolean) {
                 Polaroid(
                     p, tilt = if (i % 2 == 0) -2.5f else 2f,
                     onClick = { viewing = i },
-                    onLongClick = { if (p.file != null) toDelete = p }
+                    onLongClick = { if (!p.builtIn) toDelete = p }
                 )
             }
         }
@@ -268,7 +355,7 @@ fun GalleryScreen(onBack: () -> Unit, showBack: Boolean) {
             onDismissRequest = { toDelete = null },
             icon = { CuteCamera(44.dp) },
             title = { Text("Remove this photo?") },
-            text = { Text("It's only removed from LaRa. The original stays in your phone gallery.") },
+            text = { Text("It's removed from LaRa for everyone. The original stays in your phone gallery.") },
             confirmButton = { TextButton(onClick = { GalleryStore.delete(ctx, p); toDelete = null }) { Text("REMOVE") } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("KEEP") } }
         )
@@ -280,14 +367,14 @@ fun GalleryScreen(onBack: () -> Unit, showBack: Boolean) {
 private fun Polaroid(p: GalleryStore.Photo, tilt: Float, onClick: () -> Unit, onLongClick: () -> Unit) {
     val ctx = LocalContext.current
     var bmp by remember(p.key) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(p.key) { bmp = GalleryStore.bitmap(ctx, p, 600) }
+    LaunchedEffect(p.key) { bmp = GalleryStore.bitmap(ctx, p, full = false) }
     Column(
         Modifier
             .rotate(tilt)
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFFFFF8EE))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 22.dp)
+            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp)
     ) {
         Box(
             Modifier
@@ -300,6 +387,14 @@ private fun Polaroid(p: GalleryStore.Photo, tilt: Float, onClick: () -> Unit, on
             val b = bmp
             if (b != null) Image(b, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        }
+        if (p.byName.isNotEmpty()) {
+            Text(
+                "♡ ${p.byName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF6B6578),
+                modifier = Modifier.padding(top = 6.dp)
+            )
         }
     }
 }
@@ -318,7 +413,7 @@ private fun PhotoViewer(photos: List<GalleryStore.Photo>, start: Int, onClose: (
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val p = photos[page]
             var bmp by remember(p.key) { mutableStateOf<ImageBitmap?>(null) }
-            LaunchedEffect(p.key) { bmp = GalleryStore.bitmap(ctx, p, 2048) }
+            LaunchedEffect(p.key) { bmp = GalleryStore.bitmap(ctx, p, full = true) }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val b = bmp
                 if (b != null) Image(b, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())

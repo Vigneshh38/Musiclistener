@@ -164,7 +164,6 @@ object RoomManager {
 
     // ---------------------------------------------------------------- rooms
 
-    private fun newCode() = (1..6).map { CODE_CHARS.random() }.joinToString("")
 
     /** true when the phone is connected to the Firebase server. */
     private val _online = MutableStateFlow(false)
@@ -214,30 +213,32 @@ object RoomManager {
         throw IllegalStateException(timeoutMsg())
     }
 
-    suspend fun createRoom(name: String): String {
-        FirebaseDatabase.getInstance().goOnline()
-        val rooms = FirebaseDatabase.getInstance().getReference("rooms")
-        repeat(5) {
-            val code = newCode()
-            val ref = rooms.child(code)
-            if (!readOnce(ref.child("createdAt")).exists()) {
-                ref.child("createdAt").setValue(ServerValue.TIMESTAMP).awaitSafe()
-                enter(code, name)
-                return code
+    /** The one shared space everyone joins (no room codes). */
+    fun spaceRef(): DatabaseReference =
+        FirebaseDatabase.getInstance().getReference("rooms").child(Config.SPACE_ID)
+
+    /** Who is in LaRa right now — shown on the home screen before you join. */
+    private val _lobby = MutableStateFlow<List<String>>(emptyList())
+    val lobby: StateFlow<List<String>> = _lobby.asStateFlow()
+    private var lobbyStarted = false
+
+    fun watchLobby() {
+        if (lobbyStarted || !Config.isFirebaseConfigured) return
+        lobbyStarted = true
+        spaceRef().child("members").addValueEventListener(object : ValueEventListener {
+            override fun onDataChange(s: DataSnapshot) {
+                _lobby.value = s.children.mapNotNull { it.child("name").value as? String }
             }
-        }
-        error("Could not create a room. Please try again.")
+            override fun onCancelled(error: DatabaseError) {}
+        })
     }
 
-    suspend fun joinRoom(rawCode: String, name: String) {
+    /** Join the shared space. */
+    suspend fun join(name: String) {
         FirebaseDatabase.getInstance().goOnline()
-        val code = rawCode.trim().uppercase()
-        if (code.length != 6) error("Room code has 6 letters")
-        val ref = FirebaseDatabase.getInstance().getReference("rooms").child(code)
-        if (!readOnce(ref.child("createdAt")).exists()) error("No room with code $code")
-        val count = readOnce(ref.child("members")).childrenCount
-        if (count >= Config.MAX_PEOPLE) error("Room is full (max ${Config.MAX_PEOPLE} people)")
-        enter(code, name)
+        val count = readOnce(spaceRef().child("members")).childrenCount
+        if (count >= Config.MAX_PEOPLE) error("LaRa is full right now (max ${Config.MAX_PEOPLE} people)")
+        enter(Config.SPACE_ID, name)
     }
 
     private suspend fun enter(code: String, name: String) {
@@ -374,9 +375,9 @@ object RoomManager {
             me.removeValue()
             ref.child("signals").child(st.myId).onDisconnect().cancel()
             ref.child("signals").child(st.myId).removeValue()
-            // Last person out deletes the room.
+            // Last person out pauses the music (photos and chat are kept).
             ref.child("members").get().addOnSuccessListener { snap ->
-                if (snap.childrenCount == 0L) ref.removeValue()
+                if (snap.childrenCount == 0L) ref.child("music").child("playing").setValue(false)
             }
         }
         roomRef = null

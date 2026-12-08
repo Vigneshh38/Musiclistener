@@ -158,7 +158,7 @@ fun RoomScreen(st: RoomManager.UiState) {
     fun invite() {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "Join my LaRa room 🎧 Code: ${st.code}")
+            putExtra(Intent.EXTRA_TEXT, "Come hang out on LaRa 🎧")
         }
         ctx.startActivity(Intent.createChooser(send, "Invite friends"))
     }
@@ -214,8 +214,7 @@ fun RoomScreen(st: RoomManager.UiState) {
                 Spacer(Modifier.width(8.dp))
                 PixelLogo(block = 3.5.dp)
                 Spacer(Modifier.weight(1f))
-                Pill("ROOM ${st.code ?: ""}", dot = lara.accent, onClick = { copyCode() })
-                IconButton(onClick = { invite() }) { Icon(Icons.Filled.Share, "Invite") }
+                Pill("${st.members.size} HERE", dot = lara.accent)
                 Box {
                     IconButton(onClick = { themeMenu = true }) { Icon(Icons.Filled.Palette, "Theme") }
                     DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
@@ -281,8 +280,8 @@ fun RoomScreen(st: RoomManager.UiState) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
             icon = { CuteHeadphones(48.dp) },
-            title = { Text("Leave the room?") },
-            text = { Text("You'll stop hearing your friends and the music.") },
+            title = { Text("Leave LaRa?") },
+            text = { Text("You'll stop hearing each other and the music. Photos and chat stay.") },
             confirmButton = {
                 TextButton(onClick = { confirmLeave = false; RoomManager.leave() }) { Text("LEAVE") }
             },

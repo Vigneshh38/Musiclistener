@@ -55,10 +55,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 
-private const val CREATING = "Creating room…"
-private const val JOINING = "Joining…"
+private const val JOINING = "Joining LaRa…"
 
 @Composable
 fun HomeScreen() {
@@ -67,7 +68,8 @@ fun HomeScreen() {
     val cs = MaterialTheme.colorScheme
     val prefs = remember { ctx.getSharedPreferences("music_listener", Context.MODE_PRIVATE) }
     var name by rememberSaveable { mutableStateOf(prefs.getString("name", "") ?: "") }
-    var code by rememberSaveable { mutableStateOf("") }
+    val lobby by RoomManager.lobby.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { RoomManager.watchLobby(); GalleryStore.start(ctx) }
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
@@ -179,7 +181,8 @@ fun HomeScreen() {
                 }
             }
 
-            // ---- create card (gradient, like a "now playing" card)
+            // ---- join card (one shared space, no codes)
+            val here = lobby
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -189,15 +192,32 @@ fun HomeScreen() {
                             listOf(lara.accent2.copy(alpha = 0.85f), lara.accent.copy(alpha = 0.55f), Color(0xFF101014))
                         )
                     )
+                    .clickable { start(JOINING) { RoomManager.join(name.trim()) } }
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("NEW ROOM", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
-                Text("Start the party", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.size(8.dp).clip(CircleShape)
+                            .background(if (here.isNotEmpty()) lara.accent else Color.White.copy(alpha = 0.5f))
+                    )
+                    Text(
+                        when (here.size) {
+                            0 -> "NOBODY HERE YET"
+                            1 -> "${here[0].uppercase()} IS HERE"
+                            else -> "${here.size} PEOPLE HERE"
+                        },
+                        style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
+                Text(
+                    if (here.isNotEmpty()) "Hop in ✦" else "Start the vibe",
+                    style = MaterialTheme.typography.headlineSmall, color = Color.White
+                )
                 Waveform(Modifier.fillMaxWidth().height(36.dp), Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "You get a 6-letter code.\nSend it to friends.",
+                        "Talk, listen and watch together.\nTap to join.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.weight(1f)
@@ -207,48 +227,14 @@ fun HomeScreen() {
                             .size(64.dp)
                             .clip(CircleShape)
                             .background(Color.White)
-                            .clickable { start(CREATING) { RoomManager.createRoom(name.trim()) } },
+                            .clickable { start(JOINING) { RoomManager.join(name.trim()) } },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (busy == CREATING) {
+                        if (busy == JOINING) {
                             CircularProgressIndicator(Modifier.size(26.dp), color = Color.Black, strokeWidth = 3.dp)
                         } else {
-                            Icon(Icons.Filled.PlayArrow, "Create room", tint = Color.Black, modifier = Modifier.size(34.dp))
+                            Icon(Icons.Filled.PlayArrow, "Join", tint = Color.Black, modifier = Modifier.size(34.dp))
                         }
-                    }
-                }
-            }
-
-            // ---- join card
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(cs.surfaceContainer)
-                    .border(1.dp, cs.outline, CardShape)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("JOIN A FRIEND", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                CodeBoxes(code) { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(6) }
-                val ready = code.length == 6
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .background(if (ready) lara.accent else cs.surfaceVariant)
-                        .clickable(enabled = ready) { start(JOINING) { RoomManager.joinRoom(code, name.trim()) } }
-                        .padding(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (busy == JOINING) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
-                    } else {
-                        val c = if (ready) Color.Black else cs.onSurfaceVariant
-                        Text("JOIN ROOM", style = MaterialTheme.typography.labelLarge, color = c)
-                        Spacer(Modifier.size(8.dp))
-                        Icon(Icons.Filled.ArrowForward, null, tint = c)
                     }
                 }
             }
@@ -299,42 +285,6 @@ fun LaraField(
             }
         )
     }
-}
-
-/** 6 letter boxes for the room code (the real text field is hidden behind them). */
-@Composable
-private fun CodeBoxes(code: String, onChange: (String) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val lara = LocalLara.current
-    BasicTextField(
-        value = code,
-        onValueChange = onChange,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-        decorationBox = { _ ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                repeat(6) { i ->
-                    val ch = code.getOrNull(i)?.toString() ?: ""
-                    val active = i == code.length
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(cs.surfaceVariant)
-                            .border(
-                                if (active) 2.dp else 1.dp,
-                                if (active) lara.accent else cs.outline,
-                                RoundedCornerShape(14.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(ch, style = CodeStyle.copy(fontSize = 22.sp, letterSpacing = 0.sp), color = cs.onSurface)
-                    }
-                }
-            }
-        }
-    )
 }
 
 @Composable

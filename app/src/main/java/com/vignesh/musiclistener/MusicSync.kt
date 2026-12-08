@@ -116,6 +116,8 @@ object MusicSync {
                     byName = s.child("byName").value as? String ?: "",
                     host = s.child("host").value as? String ?: "music"
                 )
+                // A song left "playing" hours ago (everyone left) -> treat as paused.
+                room?.let { if (it.playing && serverNow() - it.at > 3 * 60 * 60 * 1000L) room = it.copy(playing = false) }
                 val r = room
                 if (r != null && r.by != myId) applyRoom()
                 publish()

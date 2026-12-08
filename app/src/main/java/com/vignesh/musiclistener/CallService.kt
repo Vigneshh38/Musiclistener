@@ -107,10 +107,9 @@ class CallService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE
         )
-        val code = RoomManager.state.value.code ?: ""
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_room)
-            .setContentTitle(if (sharing) "Sharing in room $code" else "In room $code")
+            .setContentTitle(if (sharing) "Sharing your screen in LaRa" else "You're in LaRa")
             .setContentText("Tap to open LaRa")
             .setOngoing(true)
             .setContentIntent(open)
