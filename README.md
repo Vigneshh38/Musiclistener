@@ -15,7 +15,7 @@ and Firebase Realtime Database (free plan, used only so phones can find each oth
 
 | Part | What it does |
 |---|---|
-| **Room code** | 6 letters, like `K7QX2M`. Stored in Firebase. Friends type it to join. |
+| **Shared space** | One space for everyone using the app (no codes). Stored in Firebase under `rooms/lara-space`. |
 | **Firebase** ("signaling") | A small online database. Phones leave short "how to reach me" notes for each other there. No voice or video goes through it. |
 | **WebRTC** | The technology video-call apps use. Sends voice and screen **directly** between phones. Each person connects to every other person (a "mesh"), which works well for 2–4 people. |
 | **STUN / TURN** | Helpers that let phones on different networks find a path to each other. STUN is free and built in. TURN is a relay server, needed only when the direct path fails (often on mobile data). |
@@ -67,17 +67,17 @@ Requires Android 10 or newer.
 
 ---
 
-## Example: a movie + music night with 3 friends
+## How to use
 
-1. **You** open the app, type your name, tap **Create room**. You get a code, e.g. `K7QX2M`.
-2. Tap the **Share** icon at the top to send the code on WhatsApp.
-3. **Friends** open the app, type their name and `K7QX2M`, tap **Join room**. Within a few seconds their dot turns green and you can all talk.
-4. **Music:** go to the **Music** tab → **YT Music** (or **Spotify**) → play a song → tap **Share sound** → allow the Android popup. Friends now hear the song and your voice.
-5. **Movie / video:** tap **Share → Screen + sound** → allow → open YouTube or a browser and play the video. Friends see it on their **Watch** tab; they tap the full-screen button to watch in landscape.
-6. Only one person shares at a time. If a friend starts sharing, your share stops automatically.
-7. Tap **Stop share** when done. Tap **Leave** to exit. The last person out deletes the room.
+1. Open LaRa, type your name once, and tap **Join**. There are no room codes: everyone who uses this app meets in the same space.
+2. The home card shows who is already there ("AVA IS HERE").
+3. **Music:** in the Music tab, play any song on YT Music or YouTube. It plays on everyone's phone, in sync. Anyone can pause, skip or pick another song.
+4. **Photos:** tap **+** in Our photos. The photo shows up on everyone's phone (saved in Firebase, shrunk to 1600 px).
+5. **Watch other apps:** Watch tab → **Share my screen**.
+6. Tap **Leave** when done. Photos and chat stay; the music pauses when the last person leaves.
 
----
+> **Privacy:** because there are no codes, anyone who installs this APK joins the same space and can see the photos.
+> Keep the repo private and send the APK only to the people you want in LaRa.
 
 ## Known limits (please read)
 
