@@ -143,31 +143,38 @@ private val GLYPHS = mapOf(
     'R' to listOf("XXXX.", "X...X", "X...X", "XXXX.", "X.X..", "X..X.", "X...X"),
 )
 
-/** Big pixel-block "LaRa" wordmark. */
+/** Big pixel-block "LaRa" wordmark. `reveal` (0..1) builds it block by block for the intro. */
 @Composable
-fun PixelLogo(modifier: Modifier = Modifier, block: Dp = 9.dp, text: String = "LaRa") {
+fun PixelLogo(modifier: Modifier = Modifier, block: Dp = 9.dp, text: String = "LaRa", reveal: Float = 1f) {
     val p = LocalLara.current
     val glyphs = text.mapNotNull { GLYPHS[it] }
     val cols = glyphs.size * 6 - 1
     Canvas(modifier.size(block * cols, block * 7)) {
         val b = size.width / cols
         val gap = b * 0.12f
+        // left-to-right order so the word "types" itself in
+        val cells = mutableListOf<Pair<Int, Int>>()
         glyphs.forEachIndexed { gi, rows ->
             rows.forEachIndexed { r, line ->
-                line.forEachIndexed { c, ch ->
-                    if (ch == 'X') {
-                        val x = (gi * 6 + c) * b
-                        val y = r * b
-                        val t = (gi * 6 + c).toFloat() / cols
-                        val col = lerpColor(p.accent, p.accent2, t)
-                        drawRoundRect(
-                            color = col,
-                            topLeft = Offset(x + gap, y + gap),
-                            size = Size(b - gap * 2, b - gap * 2),
-                            cornerRadius = CornerRadius(b * 0.18f)
-                        )
-                    }
-                }
+                line.forEachIndexed { c, ch -> if (ch == 'X') cells += (gi * 6 + c) to r }
+            }
+        }
+        cells.sortBy { it.first * 10 + it.second }
+        val shown = reveal * cells.size
+        cells.forEachIndexed { k, (col, row) ->
+            val grow = (shown - k).coerceIn(0f, 1f)
+            if (grow > 0f) {
+                val t = col.toFloat() / cols
+                val color = lerpColor(p.accent, p.accent2, t)
+                val inner = (b - gap * 2) * grow
+                val cx = col * b + b / 2f
+                val cy = row * b + b / 2f
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(cx - inner / 2f, cy - inner / 2f),
+                    size = Size(inner, inner),
+                    cornerRadius = CornerRadius(b * 0.18f)
+                )
             }
         }
     }

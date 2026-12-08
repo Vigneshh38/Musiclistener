@@ -257,6 +257,7 @@ object RoomManager {
         startAudio()
         setAudioRouting(true, speaker)
         listen(ref, myId, name)
+        MusicSync.start(ref, myId, name)
     }
 
     private fun listen(ref: DatabaseReference, myId: String, myName: String) {
@@ -361,6 +362,7 @@ object RoomManager {
 
     fun leave() {
         val st = _state.value
+        MusicSync.stop()
         if (st.sharing) stopShare()
         cleanups.forEach { it() }
         cleanups.clear()

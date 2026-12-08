@@ -30,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -136,10 +135,7 @@ fun HomeScreen() {
         ) {
             // ---- top bar
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color.White),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.GraphicEq, null, tint = Color.Black) }
+                CuteHeadphones(44.dp)
                 Spacer(Modifier.weight(1f))
                 Pill(if (online) "ONLINE" else "CONNECTING", dot = if (online) lara.accent else Color(0xFFFFC53D))
                 Spacer(Modifier.size(8.dp))
