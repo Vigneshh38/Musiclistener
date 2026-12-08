@@ -462,7 +462,12 @@ private fun GameHub() {
                 Box(
                     Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f)),
                     contentAlignment = Alignment.Center
-                ) { Text(info.emoji, fontSize = when { info.emoji.length > 2 -> 16.sp; info.emoji.length == 2 -> 21.sp; else -> 30.sp }) }
+                ) {
+                    Text(
+                        info.emoji, maxLines = 1, softWrap = false,
+                        fontSize = when { info.emoji.length > 2 -> 15.sp; info.emoji.length == 2 -> 20.sp; else -> 30.sp }
+                    )
+                }
                 Column(Modifier.weight(1f)) {
                     Text(info.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
                     Text(info.desc, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
