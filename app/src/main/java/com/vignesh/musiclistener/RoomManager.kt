@@ -259,6 +259,7 @@ object RoomManager {
         setAudioRouting(true, speaker)
         listen(ref, myId, name)
         MusicSync.start(ref, myId, name)
+        GameSync.start(ref, Notify.deviceId(appContext), name)
     }
 
     private fun listen(ref: DatabaseReference, myId: String, myName: String) {
@@ -364,6 +365,7 @@ object RoomManager {
     fun leave() {
         val st = _state.value
         MusicSync.stop()
+        GameSync.stop()
         if (st.sharing) stopShare()
         cleanups.forEach { it() }
         cleanups.clear()

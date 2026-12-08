@@ -118,7 +118,7 @@ import java.net.URL
 private const val TAB_WATCH = 0
 private const val TAB_MUSIC = 1
 private const val TAB_CHAT = 2
-private const val TAB_GALLERY = 3
+private const val TAB_GAMES = 3
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -133,6 +133,8 @@ fun RoomScreen(st: RoomManager.UiState) {
     var fullscreen by remember { mutableStateOf(false) }
     var themeMenu by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var showPhotos by rememberSaveable { mutableStateOf(false) }
+    val game by GameSync.game.collectAsStateWithLifecycle()
     val webView = rememberMusicWebView()
     val imeVisible = WindowInsets.isImeVisible
 
@@ -214,7 +216,6 @@ fun RoomScreen(st: RoomManager.UiState) {
                 Spacer(Modifier.width(8.dp))
                 PixelLogo(block = 3.5.dp)
                 Spacer(Modifier.weight(1f))
-                Pill("${st.members.size} HERE", dot = lara.accent)
                 Box {
                     IconButton(onClick = { themeMenu = true }) { Icon(Icons.Filled.Palette, "Theme") }
                     DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
@@ -224,6 +225,14 @@ fun RoomScreen(st: RoomManager.UiState) {
                         }
                     }
                 }
+                // Photos lives up here now
+                Box(
+                    Modifier
+                        .padding(end = 8.dp)
+                        .clip(CircleShape)
+                        .clickable { showPhotos = true }
+                        .padding(4.dp)
+                ) { CuteCamera(34.dp) }
             }
 
             // ---------------- content
@@ -246,7 +255,7 @@ fun RoomScreen(st: RoomManager.UiState) {
                                 onShareScreen = { shareScreen() }
                             )
                             TAB_CHAT -> ChatTab(st)
-                            TAB_GALLERY -> GalleryScreen(onBack = { tab = TAB_MUSIC }, showBack = false)
+                            TAB_GAMES -> GamesTab(st)
                         }
                     }
                 }
@@ -256,9 +265,11 @@ fun RoomScreen(st: RoomManager.UiState) {
             if (!imeVisible) {
                 if (tab != TAB_MUSIC) now?.let { MiniPlayer(it) { tab = TAB_MUSIC } }
                 ControlDeck(st = st, now = now, onPickSong = { tab = TAB_MUSIC }, onLeave = { confirmLeave = true })
-                PillNav(tab = tab, unread = st.unread, onTab = { tab = it })
+                PillNav(tab = tab, unread = st.unread, gameOn = game != null, onTab = { tab = it })
             }
         }
+
+        if (showPhotos) GalleryScreen(onBack = { showPhotos = false }, showBack = true)
 
         if (fullscreen && st.remoteVideo != null) {
             Box(
@@ -368,7 +379,7 @@ private fun LabeledJelly(
 
 /** Floating pill bar with the cute tab buddies. */
 @Composable
-private fun PillNav(tab: Int, unread: Int, onTab: (Int) -> Unit) {
+private fun PillNav(tab: Int, unread: Int, gameOn: Boolean, onTab: (Int) -> Unit) {
     val lara = LocalLara.current
     val cs = MaterialTheme.colorScheme
     Row(
@@ -382,7 +393,7 @@ private fun PillNav(tab: Int, unread: Int, onTab: (Int) -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        listOf(TAB_WATCH to "Watch", TAB_MUSIC to "Music", TAB_CHAT to "Chat", TAB_GALLERY to "Photos").forEach { (id, label) ->
+        listOf(TAB_WATCH to "Watch", TAB_MUSIC to "Music", TAB_CHAT to "Chat", TAB_GAMES to "Games").forEach { (id, label) ->
             val sel = id == tab
             Row(
                 Modifier
@@ -399,7 +410,12 @@ private fun PillNav(tab: Int, unread: Int, onTab: (Int) -> Unit) {
                         TAB_WATCH -> CuteTv(32.dp, dim = !sel)
                         TAB_MUSIC -> CuteNote(32.dp, dim = !sel)
                         TAB_CHAT -> CuteChat(32.dp, dim = !sel)
-                        else -> CuteCamera(32.dp, dim = !sel)
+                        else -> CuteGamepad(32.dp, dim = !sel)
+                    }
+                    if (id == TAB_GAMES && gameOn && !sel) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(Color(0xFFFFC53D))
+                        )
                     }
                     if (id == TAB_CHAT && unread > 0 && !sel) {
                         Box(

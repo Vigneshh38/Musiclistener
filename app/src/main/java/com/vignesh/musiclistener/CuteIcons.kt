@@ -237,6 +237,29 @@ fun CuteCamera(size: Dp, modifier: Modifier = Modifier, dim: Boolean = false) {
     }
 }
 
+/** Gamepad buddy — the Games tab. */
+@Composable
+fun CuteGamepad(size: Dp, modifier: Modifier = Modifier, dim: Boolean = false) {
+    val p = LocalLara.current
+    Canvas(modifier.size(size)) {
+        val s = this.size.width
+        val a = if (dim) 0.55f else 1f
+        val body = grad(p.accent2, p.accent, s)
+        // grips + body
+        drawCircle(body, s * 0.2f, Offset(s * 0.24f, s * 0.66f), alpha = a)
+        drawCircle(body, s * 0.2f, Offset(s * 0.76f, s * 0.66f), alpha = a)
+        drawRoundRect(body, Offset(s * 0.04f, s * 0.26f), Size(s * 0.92f, s * 0.48f), CornerRadius(s * 0.24f), alpha = a)
+        // d-pad
+        drawRoundRect(Cream, Offset(s * 0.13f, s * 0.44f), Size(s * 0.2f, s * 0.07f), CornerRadius(s * 0.03f))
+        drawRoundRect(Cream, Offset(s * 0.195f, s * 0.375f), Size(s * 0.07f, s * 0.2f), CornerRadius(s * 0.03f))
+        // buttons
+        drawCircle(Color(0xFFFFE07A), s * 0.045f, Offset(s * 0.76f, s * 0.41f))
+        drawCircle(Blush, s * 0.045f, Offset(s * 0.85f, s * 0.5f))
+        // face
+        face(Offset(s * 0.5f, s * 0.48f), s * 0.3f)
+    }
+}
+
 /** Screen buddy with a sparkle — "share my screen". */
 @Composable
 fun CuteScreen(size: Dp, modifier: Modifier = Modifier) {
