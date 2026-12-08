@@ -112,6 +112,16 @@ class LaraE2ETest {
         shot("04_joined_music_tab")
         step("joined the shared space")
 
+        // ---------------------------------------------------------- 3b. YT Music really loads in the Music tab, with the sync script
+        var page = ""
+        waitRest("YT Music loads in the Music tab", 90_000) {
+            page = webEval("document.title + '|' + location.host + '|' + (window.__lara === true) + '|' + document.body.innerText.length") ?: ""
+            page.contains("music.youtube.com") && page.contains("|true|")
+        }
+        step("music page loaded: $page")
+        Thread.sleep(4000)
+        shot("04b_yt_music_inside_lara")
+
         // ---------------------------------------------------------- 4. synced music card
         put(
             "music", obj(
@@ -308,6 +318,24 @@ class LaraE2ETest {
     private fun tap(tag: String) {
         waitTag(tag)
         compose.onNodeWithTag(tag).performClick()
+    }
+
+    /** Runs JavaScript in the Music tab's web page and returns the result. */
+    private fun webEval(js: String): String? {
+        var result: String? = null
+        val latch = java.util.concurrent.CountDownLatch(1)
+        scenario?.onActivity { a ->
+            val wv = findWebView(a.window.decorView)
+            if (wv == null) latch.countDown() else wv.evaluateJavascript(js) { r -> result = r; latch.countDown() }
+        }
+        latch.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        return result
+    }
+
+    private fun findWebView(v: android.view.View): android.webkit.WebView? = when (v) {
+        is android.webkit.WebView -> v
+        is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { findWebView(v.getChildAt(it)) }
+        else -> null
     }
 
     private fun step(msg: String) = Log.i(TAG, "STEP ✓ $msg")
