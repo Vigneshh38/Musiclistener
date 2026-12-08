@@ -25,6 +25,7 @@ class App : Application() {
             NotificationChannel(CallService.CHANNEL, "Room call", NotificationManager.IMPORTANCE_LOW)
         )
 
+        Notify.channels(this)
         RoomManager.init(this)
         RoomManager.watchConnection()
     }

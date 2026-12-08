@@ -248,7 +248,7 @@ object RoomManager {
         val me = ref.child("members").child(myId)
         me.onDisconnect().removeValue()
         ref.child("signals").child(myId).onDisconnect().removeValue()
-        me.setValue(mapOf("name" to name, "joinedAt" to ServerValue.TIMESTAMP)).awaitSafe()
+        me.setValue(mapOf("name" to name, "joinedAt" to ServerValue.TIMESTAMP, "dev" to Notify.deviceId(appContext))).awaitSafe()
 
         roomRef = ref
         memberNames.clear(); peerStatus.clear(); earlyIce.clear(); sharerRaw = null
@@ -279,7 +279,7 @@ object RoomManager {
                     if (roomRef === ref) {
                         val me = membersRef.child(myId)
                         me.onDisconnect().removeValue()
-                        me.setValue(mapOf("name" to myName, "joinedAt" to ServerValue.TIMESTAMP))
+                        me.setValue(mapOf("name" to myName, "joinedAt" to ServerValue.TIMESTAMP, "dev" to Notify.deviceId(appContext)))
                     }
                     return
                 }
@@ -412,7 +412,10 @@ object RoomManager {
         if (t.isEmpty()) return
         val st = _state.value
         roomRef?.child("chat")?.push()?.setValue(
-            mapOf("from" to st.myId, "name" to st.myName, "text" to t, "ts" to ServerValue.TIMESTAMP)
+            mapOf(
+                "from" to st.myId, "name" to st.myName, "text" to t,
+                "ts" to ServerValue.TIMESTAMP, "dev" to Notify.deviceId(appContext)
+            )
         )
     }
 

@@ -121,6 +121,43 @@ fun HomeScreen() {
         else { pending = action; pendingLabel = label; permLauncher.launch(missing.toTypedArray()) }
     }
 
+    // ---- first open: allow notifications, then let LaRa run in the background
+    fun askBatteryOnce() {
+        val pm = ctx.getSystemService(android.os.PowerManager::class.java)
+        if (pm.isIgnoringBatteryOptimizations(ctx.packageName) || prefs.getBoolean("asked_battery", false)) return
+        prefs.edit().putBoolean("asked_battery", true).apply()
+        try {
+            ctx.startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:${ctx.packageName}")
+                )
+            )
+        } catch (_: Exception) {}
+    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        WatchService.start(ctx)
+        askBatteryOnce()
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            askBatteryOnce()
+        }
+    }
+
+    // ---- "JOIN" tapped on a notification
+    val pendingJoin by AppState.pendingJoin.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingJoin) {
+        if (pendingJoin) {
+            AppState.pendingJoin.value = false
+            if (name.isNotBlank()) start(JOINING) { RoomManager.join(name.trim()) }
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()

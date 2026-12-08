@@ -1,5 +1,6 @@
 package com.vignesh.musiclistener
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,10 +18,35 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        AppState.foreground = true
+    }
+
+    override fun onStop() {
+        AppState.foreground = false
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** "JOIN" tapped on a notification -> join right away. */
+    private fun handleIntent(i: Intent?) {
+        if (i?.getBooleanExtra("join", false) == true) {
+            i.removeExtra("join")
+            AppState.pendingJoin.value = true
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ThemeStore.load(this)
+        handleIntent(intent)
+        WatchService.start(this)
         setContent {
             LaraTheme {
                 var showIntro by rememberSaveable { mutableStateOf(true) }
