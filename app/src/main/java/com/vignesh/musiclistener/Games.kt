@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -209,22 +210,8 @@ object GameSync {
         ref?.updateChildren(up)
     }
 
-    private val tttLines = listOf(
-        intArrayOf(0, 1, 2), intArrayOf(3, 4, 5), intArrayOf(6, 7, 8), intArrayOf(0, 3, 6),
-        intArrayOf(1, 4, 7), intArrayOf(2, 5, 8), intArrayOf(0, 4, 8), intArrayOf(2, 4, 6)
-    )
-
-    fun tttWinner(b: String): Int {
-        for (l in tttLines) {
-            val c = b[l[0]]
-            if (c != '.' && c == b[l[1]] && c == b[l[2]]) return if (c == 'X') 0 else 1
-        }
-        return if ('.' in b) -1 else 2
-    }
-
-    fun tttWinLine(b: String): IntArray? = tttLines.firstOrNull { l ->
-        val c = b[l[0]]; c != '.' && c == b[l[1]] && c == b[l[2]]
-    }
+    fun tttWinner(b: String) = Rules.tttWinner(b)
+    fun tttWinLine(b: String) = Rules.tttWinLine(b)
 
     // ---------------------------------------------------------------- connect 4 (7 x 6)
 
@@ -233,7 +220,7 @@ object GameSync {
         val up = mutableMapOf<String, Any?>()
         val slot = seat(g, up)
         if (slot != g.turn) return
-        val row = (5 downTo 0).firstOrNull { g.board[it * 7 + col] == '.' } ?: return
+        val row = Rules.c4LandingRow(g.board, col) ?: return
         val b = g.board.toCharArray().also { it[row * 7 + col] = if (slot == 0) 'R' else 'Y' }.concatToString()
         val w = c4Winner(b)
         up["board"] = b
@@ -243,27 +230,9 @@ object GameSync {
         ref?.updateChildren(up)
     }
 
-    fun c4Winner(b: String): Int {
-        val dirs = listOf(0 to 1, 1 to 0, 1 to 1, 1 to -1)
-        for (r in 0 until 6) for (c in 0 until 7) {
-            val ch = b[r * 7 + c]
-            if (ch == '.') continue
-            for ((dr, dc) in dirs) {
-                var ok = true
-                for (k in 1..3) {
-                    val rr = r + dr * k; val cc = c + dc * k
-                    if (rr !in 0 until 6 || cc !in 0 until 7 || b[rr * 7 + cc] != ch) { ok = false; break }
-                }
-                if (ok) return if (ch == 'R') 0 else 1
-            }
-        }
-        return if ('.' in b) -1 else 2
-    }
+    fun c4Winner(b: String) = Rules.c4Winner(b)
 
     // ---------------------------------------------------------------- rock paper scissors
-
-    private fun beats(a: String, b: String) =
-        (a == "rock" && b == "scissors") || (a == "paper" && b == "rock") || (a == "scissors" && b == "paper")
 
     fun rpsPick(g: Game, choice: String) {
         if (g.winner != -1) return
@@ -275,11 +244,7 @@ object GameSync {
         val other = if (slot == 0) g.pick1 else g.pick0
         up["pick$slot"] = choice
         if (other.isNotEmpty()) {
-            val w = when {
-                choice == other -> 2
-                beats(choice, other) -> slot
-                else -> 1 - slot
-            }
+            val w = Rules.rpsWinner(choice, other, slot)
             up["winner"] = w
             if (w == 0 || w == 1) scoreFor(g, w).let { up[it.first] = it.second }
         }
@@ -311,7 +276,7 @@ object GameSync {
         val up = mutableMapOf<String, Any?>()
         val slot = seat(g, up)
         if (slot < 0 || slot == g.drawer) return
-        val ok = t.equals(g.word, ignoreCase = true)
+        val ok = Rules.guessMatches(t, g.word)
         ref?.child("guesses")?.push()?.setValue(mapOf("name" to myName, "text" to t, "ok" to ok))
         if (ok) {
             up["winner"] = slot
@@ -321,16 +286,8 @@ object GameSync {
         if (up.isNotEmpty()) ref?.updateChildren(up)
     }
 
-    private fun encode(pts: List<Offset>) =
-        pts.joinToString(" ") { "${(it.x * 1000).toInt()},${(it.y * 1000).toInt()}" }
-
-    private fun decode(s: String): List<Offset> = s.split(' ').mapNotNull { p ->
-        val xy = p.split(',')
-        if (xy.size != 2) null else {
-            val x = xy[0].toIntOrNull(); val y = xy[1].toIntOrNull()
-            if (x == null || y == null) null else Offset(x / 1000f, y / 1000f)
-        }
-    }
+    private fun encode(pts: List<Offset>) = Rules.encodeLine(pts)
+    private fun decode(s: String) = Rules.decodeLine(s)
 
     // ---------------------------------------------------------------- truth or dare
 
@@ -400,7 +357,6 @@ object GameSync {
         "Hum a song and let the others guess it.",
         "Say something nice about everyone here.",
         "Pretend to be a cat until your next turn.",
-        "Change your LaRa theme to the other person's favourite colour.",
         "Draw the other person in Doodle Guess next round.",
         "Tell a joke. If nobody laughs, tell another.",
         "Do your best dance move for 10 seconds.",
@@ -454,20 +410,16 @@ private fun GameHub() {
                     .fillMaxWidth()
                     .clip(CardShape)
                     .background(Brush.linearGradient(listOf(info.a.copy(alpha = 0.75f), info.b.copy(alpha = 0.45f), Color(0xFF15131C))))
+                    .testTag("game_${info.kind}")
                     .clickable { GameSync.startGame(info.kind) }
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Box(
-                    Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f)),
+                    Modifier.size(62.dp).clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        info.emoji, maxLines = 1, softWrap = false,
-                        fontSize = when { info.emoji.length > 2 -> 15.sp; info.emoji.length == 2 -> 20.sp; else -> 30.sp }
-                    )
-                }
+                ) { GameIcon(info.kind, 50.dp) }
                 Column(Modifier.weight(1f)) {
                     Text(info.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
                     Text(info.desc, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
@@ -493,8 +445,8 @@ private fun GameView(g: GameSync.Game, st: RoomManager.UiState) {
     ) {
         // header
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(info.emoji, fontSize = 22.sp)
-            Spacer(Modifier.width(8.dp))
+            GameIcon(info.kind, 40.dp)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(info.title, style = MaterialTheme.typography.titleMedium)
                 Text("started by ${g.by}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
@@ -506,6 +458,7 @@ private fun GameView(g: GameSync.Game, st: RoomManager.UiState) {
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(Color(0xFFE5484D).copy(alpha = 0.85f))
+                    .testTag("end_game")
                     .clickable { GameSync.endGame() }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             )
@@ -546,6 +499,7 @@ private fun GameView(g: GameSync.Game, st: RoomManager.UiState) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.White)
+                        .testTag("play_again")
                         .clickable { GameSync.rematch(g) }
                         .padding(horizontal = 22.dp, vertical = 12.dp)
                 )
@@ -638,6 +592,7 @@ private fun TicTacToe(g: GameSync.Game, mySlot: Int) {
                             .clip(RoundedCornerShape(22.dp))
                             .background(if (win) lara.accent.copy(alpha = 0.25f) else cs.surfaceContainerHigh)
                             .border(1.dp, cs.outline, RoundedCornerShape(22.dp))
+                            .testTag("ttt_$i")
                             .clickable { GameSync.tttMove(g, i) },
                         contentAlignment = Alignment.Center
                     ) {
@@ -681,6 +636,7 @@ private fun ConnectFour(g: GameSync.Game, mySlot: Int) {
                                     else -> Color(0xFF0F0C1F)
                                 }
                             )
+                            .testTag("c4_${r}_$c")
                             .clickable { GameSync.c4Drop(g, c) }
                     )
                 }
@@ -747,7 +703,8 @@ private fun RockPaperScissors(g: GameSync.Game, mySlot: Int) {
                 JellyButton(
                     size = 84.dp,
                     colors = if (mine == k) listOf(lara.accent, lara.accent2) else JellyDark,
-                    onClick = { GameSync.rpsPick(g, k) }
+                    onClick = { GameSync.rpsPick(g, k) },
+                    modifier = Modifier.testTag("rps_$k")
                 ) { Text(e, fontSize = 38.sp) }
             }
         }
@@ -813,6 +770,7 @@ private fun Doodle(g: GameSync.Game, mySlot: Int) {
         Canvas(
             Modifier
                 .fillMaxSize()
+                .testTag("doodle_canvas")
                 .then(
                     if (iDraw && g.winner == -1) Modifier.pointerInput(Unit) {
                         detectDragGestures(
@@ -968,6 +926,7 @@ private fun TruthOrDare(g: GameSync.Game, st: RoomManager.UiState) {
                     .weight(1f)
                     .clip(RoundedCornerShape(50))
                     .background(if (k == "truth") Color(0xFF5B6CFF) else Color(0xFFFF5C6C))
+                    .testTag("tod_$k")
                     .clickable { GameSync.todDraw(k) }
                     .padding(vertical = 14.dp)
             )
@@ -982,6 +941,7 @@ private fun TruthOrDare(g: GameSync.Game, st: RoomManager.UiState) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(50))
             .background(lara.accent)
+            .testTag("tod_next")
             .clickable { GameSync.todNext(g, names) }
             .padding(vertical = 14.dp)
     )

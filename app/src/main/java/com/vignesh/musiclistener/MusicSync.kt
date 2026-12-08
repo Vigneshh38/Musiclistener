@@ -187,8 +187,7 @@ object MusicSync {
 
     private fun serverNow() = System.currentTimeMillis() + serverOffset
 
-    private fun projected(r: Track): Long =
-        max(0L, if (r.playing) r.pos + (serverNow() - r.at) else r.pos)
+    private fun projected(r: Track): Long = Rules.projectedPos(r.playing, r.pos, r.at, serverNow())
 
     // ------------------------------------------------------------ room -> my player
 

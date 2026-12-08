@@ -85,6 +85,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -216,20 +217,12 @@ fun RoomScreen(st: RoomManager.UiState) {
                 Spacer(Modifier.width(8.dp))
                 PixelLogo(block = 3.5.dp)
                 Spacer(Modifier.weight(1f))
-                Box {
-                    IconButton(onClick = { themeMenu = true }) { Icon(Icons.Filled.Palette, "Theme") }
-                    DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("THEME", style = MaterialTheme.typography.labelSmall)
-                            ThemePicker(ctx)
-                        }
-                    }
-                }
                 // Photos lives up here now
                 Box(
                     Modifier
                         .padding(end = 8.dp)
                         .clip(CircleShape)
+                        .testTag("photos_button")
                         .clickable { showPhotos = true }
                         .padding(4.dp)
                 ) { CuteCamera(34.dp) }
@@ -357,7 +350,7 @@ private fun ControlDeck(
             }
         }
 
-        LabeledJelly(label = "Leave", colors = JellyRed, onClick = onLeave) {
+        LabeledJelly(label = "Leave", colors = JellyRed, onClick = onLeave, tag = "leave_button") {
             Icon(Icons.Filled.CallEnd, null, tint = Color.White, modifier = Modifier.size(26.dp))
         }
     }
@@ -369,10 +362,11 @@ private fun LabeledJelly(
     colors: List<Color>,
     onClick: () -> Unit,
     size: Dp = 54.dp,
+    tag: String = "",
     content: @Composable () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        JellyButton(size = size, colors = colors, onClick = onClick, content = content)
+        JellyButton(size = size, colors = colors, onClick = onClick, content = content, modifier = Modifier.testTag(tag))
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -400,6 +394,7 @@ private fun PillNav(tab: Int, unread: Int, gameOn: Boolean, onTab: (Int) -> Unit
                     .clip(RoundedCornerShape(50))
                     .background(if (sel) lara.accent.copy(alpha = 0.18f) else Color.Transparent)
                     .border(if (sel) 1.dp else 0.dp, if (sel) lara.accent else Color.Transparent, RoundedCornerShape(50))
+                    .testTag("tab_${label.lowercase()}")
                     .clickable { onTab(id) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -909,13 +904,14 @@ private fun ChatTab(st: RoomManager.UiState) {
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { send() }),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("chat_field")
                 )
             }
             JellyButton(
                 size = 42.dp,
                 colors = if (text.isNotBlank()) listOf(lara.accent, lara.accent2) else JellyDark,
-                onClick = { if (text.isNotBlank()) send() }
+                onClick = { if (text.isNotBlank()) send() },
+                modifier = Modifier.testTag("chat_send")
             ) { Icon(Icons.Filled.Send, "Send", tint = if (text.isNotBlank()) Color.Black else cs.onSurfaceVariant) }
         }
     }

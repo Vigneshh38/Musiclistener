@@ -743,18 +743,7 @@ object RoomManager {
         ref.child("signals").child(to).push().setValue(data + ("from" to _state.value.myId))
     }
 
-    /** Ask for higher-quality Opus audio (128 kbps) so music sounds good. */
-    private fun tuneSdp(sdp: String): String {
-        val lines = sdp.split("\r\n").toMutableList()
-        val pt = lines.firstNotNullOfOrNull {
-            Regex("^a=rtpmap:(\\d+) opus/48000").find(it)?.groupValues?.get(1)
-        } ?: return sdp
-        val idx = lines.indexOfFirst { it.startsWith("a=fmtp:$pt ") }
-        if (idx >= 0 && !lines[idx].contains("maxaveragebitrate")) {
-            lines[idx] = lines[idx] + ";maxaveragebitrate=128000"
-        }
-        return lines.joinToString("\r\n")
-    }
+    private fun tuneSdp(sdp: String) = Rules.tuneOpus(sdp)
 
     // ---------------------------------------------------------------- UI state
 

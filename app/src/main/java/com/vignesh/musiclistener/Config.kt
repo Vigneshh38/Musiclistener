@@ -32,7 +32,7 @@ object Config {
     const val MAX_PEOPLE = 4
 
     /** Everyone who uses this app meets in this one space (no room codes). */
-    const val SPACE_ID = "lara-space"
+    @Volatile var SPACE_ID = "lara-space" // tests switch this to a throwaway space
 
     val isFirebaseConfigured: Boolean
         get() = !FIREBASE_DB_URL.startsWith("PASTE") && !FIREBASE_APP_ID.startsWith("PASTE")

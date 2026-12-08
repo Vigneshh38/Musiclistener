@@ -86,7 +86,7 @@ val Mono = FontFamily.Monospace
 
 @Composable
 fun LaraTheme(content: @Composable () -> Unit) {
-    val p = LaraThemes[ThemeStore.index]
+    val p = LaraThemes[0] // LaRa always uses the Mint look
     val scheme = darkColorScheme(
         primary = p.accent,
         onPrimary = Color(0xFF07070A),
