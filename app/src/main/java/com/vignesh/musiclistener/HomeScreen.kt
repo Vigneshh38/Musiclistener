@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 private const val CREATING = "Creating room…"
@@ -73,7 +72,7 @@ fun HomeScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var pendingLabel by remember { mutableStateOf("") }
-    val online by RoomManager.online.collectAsStateWithLifecycle()
+    var showGallery by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun launchAction(label: String, action: suspend () -> Unit) {
@@ -137,9 +136,7 @@ fun HomeScreen() {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 CuteHeadphones(44.dp)
                 Spacer(Modifier.weight(1f))
-                Pill(if (online) "ONLINE" else "CONNECTING", dot = if (online) lara.accent else Color(0xFFFFC53D))
-                Spacer(Modifier.size(8.dp))
-                Pill("4 MAX")
+                GalleryButton { showGallery = true }
             }
 
             // ---- logo
@@ -154,16 +151,6 @@ fun HomeScreen() {
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant
                 )
-            }
-
-            // ---- theme picker
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "THEME · ${lara.name.uppercase()}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant
-                )
-                ThemePicker(ctx)
             }
 
             // ---- name
@@ -274,6 +261,7 @@ fun HomeScreen() {
             }
             Spacer(Modifier.height(24.dp))
         }
+        if (showGallery) GalleryScreen(onBack = { showGallery = false }, showBack = true)
     }
 }
 

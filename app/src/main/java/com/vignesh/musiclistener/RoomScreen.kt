@@ -118,6 +118,7 @@ import java.net.URL
 private const val TAB_WATCH = 0
 private const val TAB_MUSIC = 1
 private const val TAB_CHAT = 2
+private const val TAB_GALLERY = 3
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -246,6 +247,7 @@ fun RoomScreen(st: RoomManager.UiState) {
                                 onShareScreen = { shareScreen() }
                             )
                             TAB_CHAT -> ChatTab(st)
+                            TAB_GALLERY -> GalleryScreen(onBack = { tab = TAB_MUSIC }, showBack = false)
                         }
                     }
                 }
@@ -381,7 +383,7 @@ private fun PillNav(tab: Int, unread: Int, onTab: (Int) -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        listOf(TAB_WATCH to "Watch", TAB_MUSIC to "Music", TAB_CHAT to "Chat").forEach { (id, label) ->
+        listOf(TAB_WATCH to "Watch", TAB_MUSIC to "Music", TAB_CHAT to "Chat", TAB_GALLERY to "Photos").forEach { (id, label) ->
             val sel = id == tab
             Row(
                 Modifier
@@ -389,7 +391,7 @@ private fun PillNav(tab: Int, unread: Int, onTab: (Int) -> Unit) {
                     .background(if (sel) lara.accent.copy(alpha = 0.18f) else Color.Transparent)
                     .border(if (sel) 1.dp else 0.dp, if (sel) lara.accent else Color.Transparent, RoundedCornerShape(50))
                     .clickable { onTab(id) }
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -397,7 +399,8 @@ private fun PillNav(tab: Int, unread: Int, onTab: (Int) -> Unit) {
                     when (id) {
                         TAB_WATCH -> CuteTv(32.dp, dim = !sel)
                         TAB_MUSIC -> CuteNote(32.dp, dim = !sel)
-                        else -> CuteChat(32.dp, dim = !sel)
+                        TAB_CHAT -> CuteChat(32.dp, dim = !sel)
+                        else -> CuteCamera(32.dp, dim = !sel)
                     }
                     if (id == TAB_CHAT && unread > 0 && !sel) {
                         Box(
@@ -695,23 +698,6 @@ private fun WatchTab(
                 ) { Icon(Icons.Filled.Fullscreen, "Full screen", tint = Color.Black) }
             }
         } else {
-            // Room code card
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(Brush.linearGradient(listOf(lara.accent2.copy(alpha = 0.8f), lara.accent.copy(alpha = 0.5f), Color(0xFF101014))))
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("ROOM CODE", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
-                Text(st.code ?: "", style = CodeStyle, color = Color.White)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SmallAction("COPY", Icons.Filled.ContentCopy, onCopy)
-                    SmallAction("INVITE", Icons.Filled.Share, onInvite)
-                }
-            }
-
             // Watch together card
             Column(
                 Modifier

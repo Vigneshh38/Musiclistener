@@ -218,6 +218,25 @@ fun CuteSpeaker(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+/** Camera buddy — "our photos". The face lives in the lens. */
+@Composable
+fun CuteCamera(size: Dp, modifier: Modifier = Modifier, dim: Boolean = false) {
+    val p = LocalLara.current
+    Canvas(modifier.size(size)) {
+        val s = this.size.width
+        val a = if (dim) 0.55f else 1f
+        // top bump + flash
+        drawRoundRect(p.accent2.copy(alpha = a), Offset(s * 0.2f, s * 0.14f), Size(s * 0.24f, s * 0.18f), CornerRadius(s * 0.06f))
+        // body
+        drawRoundRect(grad(p.accent2, p.accent, s), Offset(s * 0.06f, s * 0.26f), Size(s * 0.88f, s * 0.6f), CornerRadius(s * 0.18f), alpha = a)
+        drawCircle(Color(0xFFFFE07A).copy(alpha = a), s * 0.05f, Offset(s * 0.8f, s * 0.36f))
+        // lens
+        drawCircle(Ink, s * 0.26f, Offset(s * 0.5f, s * 0.57f))
+        drawCircle(Cream, s * 0.21f, Offset(s * 0.5f, s * 0.57f))
+        face(Offset(s * 0.5f, s * 0.58f), s * 0.34f)
+    }
+}
+
 /** Screen buddy with a sparkle — "share my screen". */
 @Composable
 fun CuteScreen(size: Dp, modifier: Modifier = Modifier) {
