@@ -22,10 +22,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests + build debug APK
+        env:
+          LARA_PHONE_ONLY: "true"
+          LARA_KEYSTORE_B64: ${{ secrets.LARA_KEYSTORE_B64 }}
+          LARA_KEY_PASSWORD: ${{ secrets.LARA_KEY_PASSWORD }}
         run: |
+          if [ -n "$LARA_KEYSTORE_B64" ]; then
+            echo "$LARA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lara.jks"
+            export LARA_KEYSTORE_FILE="$RUNNER_TEMP/lara.jks"
+            echo "Signing with the fixed LaRa key"
+          else
+            echo "::warning::No LARA_KEYSTORE_B64 secret: this APK has a new signature and won't install over older versions"
+          fi
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk LaRa.apk
+          echo "APK size: $(du -h LaRa.apk | cut -f1)"
+          unzip -l LaRa.apk | sort -k1 -n -r | head -10
 
       - uses: actions/upload-artifact@v4
         with:

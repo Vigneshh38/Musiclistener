@@ -12,16 +12,36 @@ android {
         applicationId = "com.vignesh.musiclistener"
         minSdk = 29          // Android 10+: needed to capture app sound for sharing
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
+        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        if (System.getenv("LARA_PHONE_ONLY") == "true") {
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"
     }
 
+    // One fixed key for every build, so new versions install over old ones (no uninstall needed).
+    // The key is NOT in this repo: GitHub Actions writes it from the LARA_KEYSTORE_B64 / LARA_KEY_PASSWORD secrets.
+    val laraKey = System.getenv("LARA_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (laraKey != null) {
+            create("lara") {
+                storeFile = laraKey
+                storePassword = System.getenv("LARA_KEY_PASSWORD")
+                keyAlias = "lara"
+                keyPassword = System.getenv("LARA_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (laraKey != null) signingConfig = signingConfigs.getByName("lara")
+        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (laraKey != null) signingConfigs.getByName("lara") else signingConfigs.getByName("debug")
         }
     }
 
