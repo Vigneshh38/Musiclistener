@@ -1,0 +1,18 @@
+--------- beginning of main
+12-09 17:11:44.679  4266  4326 I LaraE2E : STEP ✓ test space = e2e-1796836304306
+12-09 17:11:52.021  4266  4326 I LaraE2E : STEP ✓ intro finished
+12-09 17:11:54.629  4266  4326 I LaraE2E : STEP ✓ home shows who is in LaRa
+12-09 17:12:04.604  4266  4326 I LaraE2E : STEP ✓ joined the shared space
+12-09 17:12:07.527  4266  4326 I LaraE2E : STEP ✓ music page loaded: "YouTube Music|music.youtube.com|true|1298"
+12-09 17:12:17.485  4266  4326 I LaraE2E : STEP ✓ music picked by the other person shows in Now Playing
+12-09 17:12:26.902  4266  4326 I LaraE2E : STEP ✓ chat works both ways
+12-09 17:12:30.415  4266  4326 I LaraE2E : STEP ✓ watch tab shows people
+12-09 17:12:36.295  4266  4326 I LaraE2E : STEP ✓ photo added by the other person shows up
+12-09 17:12:48.322  4266  4326 I LaraE2E : STEP ✓ tic-tac-toe: join, turns, win, rematch, end
+12-09 17:12:52.910  4266  4326 I LaraE2E : STEP ✓ connect 4: drop, turns
+12-09 17:12:57.081  4266  4326 I LaraE2E : STEP ✓ rock paper scissors: secret pick + reveal
+12-09 17:13:01.785  4266  4326 I LaraE2E : STEP ✓ doodle: drawing syncs, correct guess scores
+12-09 17:13:05.725  4266  4326 I LaraE2E : STEP ✓ truth or dare: cards + turns
+12-09 17:13:20.242  4266  4326 I LaraE2E : STEP ✓ message + join notifications arrive while the app is closed
+12-09 17:13:24.461  4266  4326 I LaraE2E : STEP ✓ leave works, chat and photos are kept
+12-09 17:13:24.461  4266  4326 I LaraE2E : STEP ✓ ALL STEPS PASSED
